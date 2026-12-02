@@ -1,0 +1,65 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  USER
+}
+
+enum EstadoPerro {
+  DISPONIBLE
+  EN_PROCESO
+  ADOPTADO
+}
+
+enum EstadoAdopcion {
+  PENDIENTE
+  APROBADA
+  RECHAZADA
+}
+
+model User {
+  id         Int        @id @default(autoincrement())
+  name       String
+  email      String     @unique
+  password   String
+  role       Role       @default(USER)
+  createdAt  DateTime   @default(now())
+  adopciones Adopcion[]
+
+  @@map("users")
+}
+
+model Perro {
+  id          Int         @id @default(autoincrement())
+  nombre      String
+  raza        String?
+  edad        Int?
+  descripcion String?
+  fotoUrl     String?
+  estado      EstadoPerro @default(DISPONIBLE)
+  createdAt   DateTime    @default(now())
+  adopciones  Adopcion[]
+
+  @@map("perros")
+}
+
+model Adopcion {
+  id        Int            @id @default(autoincrement())
+  estado    EstadoAdopcion @default(PENDIENTE)
+  mensaje   String?
+  createdAt DateTime       @default(now())
+
+  userId  Int
+  user    User  @relation(fields: [userId], references: [id])
+  perroId Int
+  perro   Perro @relation(fields: [perroId], references: [id])
+
+  @@map("adopciones")
+}
