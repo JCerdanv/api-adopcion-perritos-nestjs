@@ -1,15 +1,8 @@
-# Albergue de Perritos - API (fixme)
+# Albergue de Perritos - API
 
-API REST hecha con NestJS + Prisma + PostgreSQL, con autenticación JWT y un
-CRUD para 3 tablas: usuarios, perros y adopciones.
+API REST hecha con **NestJS + Prisma + PostgreSQL**, con autenticación JWT, control de acceso basado en roles (`USER` / `ADMIN`) y CRUD completo para 3 entidades: usuarios, perros y adopciones.
 
-> Este repositorio se usa como ejercicio de práctica: a propósito tiene
-> errores regados en el código. Esta vez son de otro nivel: la mayoría son
-> errores de LÓGICA (condiciones invertidas, campos cruzados, filtros que
-> no deberían estar, orden de guards, etc.), **no hay comentarios que los
-> delaten** y el proyecto compila sin problemas. Hay que leer el código
-> con calma y probar cada endpoint, no solo mirar lo que marca el editor
-> en rojo.
+> **Estado del proyecto:** Todos los bugs de lógica, validación, seguridad (guards/JWT) e importación ESM han sido resueltos y verificados mediante pruebas end-to-end. Consulta el detalle técnico en [`errores_logicos_encontrados.md`](./errores_logicos_encontrados.md).
 
 ## Requisitos
 
@@ -18,13 +11,19 @@ CRUD para 3 tablas: usuarios, perros y adopciones.
 
 ## Cómo levantar el proyecto
 
-1. Las dependencias ya están instaladas (`node_modules` incluido). Si
-   hiciera falta, `npm install`.
+1. Instala las dependencias:
 
-2. El archivo `.env` ya viene con credenciales de ejemplo para un
-   PostgreSQL local. Ajústalas si tu base de datos usa otras:
-
+   ```bash
+   npm install
    ```
+
+2. Crea el archivo `.env` a partir de `.env.example` y ajusta las credenciales de tu base de datos PostgreSQL:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+   ```env
    DATABASE_URL="postgresql://postgres:postgres@localhost:5432/perritos_fixme?schema=public"
    JWT_SECRET="cambia-este-secreto"
    ```
@@ -36,13 +35,13 @@ CRUD para 3 tablas: usuarios, perros y adopciones.
    npm run prisma:migrate
    ```
 
-4. (Opcional) Siembra datos de ejemplo (usuario admin + un par de perros):
+4. Siembra datos de ejemplo (usuario admin + perros iniciales):
 
    ```bash
    npm run prisma:seed
    ```
 
-   Usuario admin: `admin@albergue.com` / `Admin123!`
+   Usuario admin por defecto: `admin@albergue.com` / `Admin123!`
 
 5. Levanta el servidor en modo desarrollo:
 
@@ -50,52 +49,37 @@ CRUD para 3 tablas: usuarios, perros y adopciones.
    npm run start:dev
    ```
 
-   Esta vez el proyecto sí levanta sin problemas. Eso no significa que
-   esté bien: hay que probarlo a fondo.
-
 ## Estructura del proyecto
 
-```
+```text
 src/
   prisma/        conexión a la base de datos (PrismaService/PrismaModule)
-  auth/           registro, login y JWT (guards, decorators, dto)
-  users/          usuarios
-  perros/         perros del albergue
-  adopciones/     solicitudes de adopción
-  main.ts         arranque de la app (aquí se configura el ValidationPipe)
+  auth/          registro, login y JWT (guards, decorators, dto)
+  users/         usuarios
+  perros/        perros del albergue
+  adopciones/    solicitudes de adopción
+  main.ts        arranque de la app (ValidationPipe global)
 prisma/
-  schema.prisma   modelo de datos (User, Perro, Adopcion)
+  schema.prisma  modelo de datos (User, Perro, Adopcion)
   seed.ts         datos de ejemplo
 ```
 
-## Recursos
+## Recursos (Endpoints)
 
-- `POST /auth/register`, `POST /auth/login`
-- `GET /users/me` (requiere estar logueado)
-- `GET /perros`, `GET /perros/:id` (público)
-- `POST /perros`, `PATCH /perros/:id`, `DELETE /perros/:id` (requiere rol
-  `ADMIN`)
-- `POST /adopciones`, `GET /adopciones/mias` (requiere estar logueado)
-- `GET /adopciones`, `PATCH /adopciones/:id` (requiere rol `ADMIN`)
+- `POST /auth/register`, `POST /auth/login` — Registro e inicio de sesión (público)
+- `GET /users/me` — Perfil del usuario autenticado (requiere JWT)
+- `GET /perros`, `GET /perros/:id` — Listado y detalle de perros disponibles (público)
+- `POST /perros`, `PATCH /perros/:id`, `DELETE /perros/:id` — Gestión de perros (requiere JWT + rol `ADMIN`)
+- `POST /adopciones`, `GET /adopciones/mias` — Crear solicitud y consultar mis adopciones (requiere JWT)
+- `GET /adopciones`, `PATCH /adopciones/:id` — Listar todas las solicitudes y aprobar/rechazar adopciones (requiere JWT + rol `ADMIN`)
 
-## Reto
+## Resumen de correcciones realizadas
 
-Hay **10 bugs** escondidos en distintas capas (dto, services, controllers,
-guards), todos de comportamiento (nada que truene la compilación). Prueba
-cada endpoint con Postman, Insomnia, Thunder Client o el REST Client de tu
-editor, incluyendo el flujo completo: registrarte, loguearte, crear un
-perro como admin, pedir una adopción como usuario normal, y aprobarla como
-admin.
+Se identificaron y corrigieron **11 incidencias** (1 error de compatibilidad ESM en terminal y 10 bugs de lógica en DTOs, Guards, Controllers y Services):
 
-Tips:
+- **Importación ESM (`prisma/seed.ts`, `users.service.ts`, `auth.service.ts`):** Ajuste de `bcryptjs` a importación por defecto (`import bcrypt from 'bcryptjs'`).
+- **Autenticación y Usuarios (`users.service.ts`, `auth.service.ts`):** Corrección de condición invertida en registro duplicado y orden de argumentos en `bcrypt.compare`.
+- **Seguridad y Roles (`jwt-auth.guard.ts`, `roles.guard.ts`, `perros.controller.ts`):** Extracción correcta del token `Bearer`, inversión de validación de rol y orden correcto `@UseGuards(JwtAuthGuard, RolesGuard)`.
+- **Validaciones y Adopciones (`create-perro.dto.ts`, `create-adopcion.dto.ts`, `adopciones.controller.ts`, `adopciones.service.ts`):** Decoradores `@IsOptional()` e `@IsInt()`, asignación de `user.id` desde el token, validación de existencia/disponibilidad del perro y actualización del estado a `ADOPTADO` solo al aprobar la solicitud.
 
-- No te confíes de que "no marca error": son bugs de lógica pura.
-- Prueba con un usuario normal Y con un usuario admin para cada endpoint
-  protegido; algunos bugs solo se notan comparando ambos casos.
-- Revisa el orden en el que se aplican los guards (`@UseGuards(...)`): a
-  veces importa más de lo que parece.
-- Si un endpoint responde con datos "raros" (vacíos, incompletos, o del
-  usuario equivocado), revisa con qué campo se está filtrando o pasando
-  el dato en el controller y en el service.
-- Compara el comportamiento contra la sección "Recursos" de este README:
-  ahí está descrito lo que cada endpoint debería hacer.
+El desglose línea por línea se encuentra documentado en [`errores_logicos_encontrados.md`](./errores_logicos_encontrados.md).
